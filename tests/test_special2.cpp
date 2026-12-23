@@ -1561,4 +1561,43 @@ template <class T> void zeta_em_bits() {
 TEST(log_dd_one_exp_accuracy) { FOR_EACH_TYPE(log_dd_accuracy); }
 TEST(riemann_zeta_em_bits) { FOR_EACH_TYPE(zeta_em_bits); }
 
+// Regression for #18: expint_e1 power-series cancellation just inside the old
+// r <= 2 || r + Re(z) <= 4 crossover, plus boundary points straddling r + Re(z) = 2.5
+// near the negative real axis.
+namespace {
+struct e1_ref { double re, im; long double wre, wim; };
+constexpr e1_ref e1_crossover_refs[] = {
+    // Nightly #78 (double, 86.0 eps before fix): r = 2.0089, r + Re(z) = 3.9918
+    {0x1.fb9f99ebb1d8dp+0, 0x1.4a0137bedcd65p-2,
+     0.044795874889458071323109495L, -0.02142071489634613255697181L},
+    // Nightly #70 (long double, 76.8 eps before fix): r = 2.1651, r + Re(z) = 3.8227
+    {0x1.a8564fc3ee757p+0, 0x1.6496438e6255bp+0,
+     -0.023950902972444822419839508L, -0.062311113160313615576498157L},
+    // Near negative real axis, inside r + Re(z) <= 2.5 (series: r + Re(z) = 1.816)
+    {-2.0, 3.25,
+     0.78480725201435007785000695L, 1.8683591349670191743675938L},
+    // Near negative real axis, outside r + Re(z) <= 2.5 (CF: r + Re(z) = 2.697)
+    {-2.0, 4.25,
+     1.5731250767279260837904446L, 0.37658885216442831802389703L},
+};
+template <class T> void expint_e1_crossover_check() {
+    if constexpr (std::is_same_v<T, float>) { return; } else {
+    const T e = std::numeric_limits<T>::epsilon();
+    double worst = 0;
+    for (const auto& r : e1_crossover_refs) {
+        const quaternion<T> q = on_axis(static_cast<T>(r.re), static_cast<T>(r.im));
+        const quaternion<T> got = quat::expint(1u, q);
+        const quaternion<T> want = on_axis(static_cast<T>(r.wre), static_cast<T>(r.wim));
+        const double err = static_cast<double>(abs(got - want) / abs(want) / e);
+        worst = std::max(worst, err);
+        if (!(err <= 32)) std::fprintf(stderr, "   expint(1, %g+%gi): %.3g eps\n", r.re, r.im, err);
+        qtest::check(err <= 32, "expint(1, q) within 32 eps across E1 crossover");
+    }
+    std::printf("  [%s] expint_e1_crossover: worst %.3g eps\n", qtest::current_type, worst);
+    }
+}
+}  // namespace
+
+TEST(expint_e1_crossover) { FOR_EACH_TYPE(expint_e1_crossover_check); }
+
 TEST_MAIN

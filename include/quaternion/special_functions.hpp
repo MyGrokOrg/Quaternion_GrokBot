@@ -1754,7 +1754,7 @@ template <class T>
     }
     if (z == cplx<T>()) return {std::numeric_limits<T>::infinity(), T()};
     const T r = std::abs(z);
-    if (r <= T(2) || r + z.real() <= T(4)) {
+    if (r + z.real() <= T(2.5)) {
         cplx<T> term(T(1)), sum{};
         for (int k = 1; k < 100000; ++k) {
             term *= -z / T(k);
