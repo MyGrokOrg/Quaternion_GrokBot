@@ -125,9 +125,23 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install mpmath==1.3.0
       - name: Build
+        id: build
         run: |
-          brew install mpfr >/dev/null 2>&1 || true
           B=$(brew --prefix)
+          if [ "${{ matrix.variant }}" = mpfr-shim ]; then
+            if [ "$(uname -m)" = x86_64 ]; then
+              # Homebrew Tier 3 on Intel macOS: never build MPFR from source.
+              if [ -f "$B/include/mpfr.h" ] && [ -f "$B/include/gmp.h" ] && [ -e "$B/lib/libmpfr.dylib" ] && [ -e "$B/lib/libgmp.dylib" ]; then
+                echo "Using preinstalled MPFR and GMP."
+              else
+                echo "Skipped MPFR shim on Intel macOS: MPFR/GMP are not preinstalled, and Homebrew no longer provides bottles for this platform." | tee -a "$GITHUB_STEP_SUMMARY"
+                echo "skip=true" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+            else
+              brew install mpfr >/dev/null 2>&1 || true
+            fi
+          fi
           CXX="$(xcrun -f clang++) -isysroot $(xcrun --show-sdk-path)"
           case "${{ matrix.variant }}" in
             apple-libm) SHIM="-DQUATERNION_X87_LIBM=0" ;;
@@ -139,13 +153,15 @@ jobs:
           $CXX -std=c++23 -O2 -Iinclude -Itests tests/test_special2.cpp $SHIM -o ts2
           nm fe | grep -E ' T _(sinl|cosl|powl|tgammal)$' || echo "no shim symbols"
       - name: test_special2 at Linux tolerance (informational)
+        if: steps.build.outputs.skip != 'true'
         run: ./ts2 2>&1 | grep -E 'accuracy limits|eps, tolerance|passed|failed|FAIL' | tee ts2-${{ matrix.variant }}.txt || true
       - name: Fuzz long double (informational)
+        if: steps.build.outputs.skip != 'true'
         run: |
           python fuzz/fuzz.py --exe ./fe --types "long double" --n "${{ github.event.inputs.fuzz_samples }}" --seed "${{ github.event.inputs.fuzz_seed }}" --report fuzz-ld-${{ matrix.variant }}.md --points fuzz-ld-points-${{ matrix.variant }}.tsv || true
           cat fuzz-ld-${{ matrix.variant }}.md >> $GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && steps.build.outputs.skip != 'true'
         with:
           name: shim-${{ matrix.variant }}
           path: |
