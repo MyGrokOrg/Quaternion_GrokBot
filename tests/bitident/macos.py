@@ -65,7 +65,7 @@ def compile_run(cc, flags, inc, out, mode):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--apple", default="clang++")
-    ap.add_argument("--llvm", default="", help="Homebrew LLVM prefix")
+    ap.add_argument("--llvm", default="", help="optional: Homebrew LLVM prefix; if omitted, run Apple Clang builds only")
     ap.add_argument("--report", default="bitident-macos.md")
     a = ap.parse_args()
     arch = "arm64" if platform.machine() in ("arm64", "aarch64") else "x86_64"
@@ -76,7 +76,9 @@ def main():
     golden = load_golden("tests/bitident/golden.inc")
     os.makedirs("bi", exist_ok=True)
     fails, lines = [], ["## Bit identity (macos, %s)" % arch, ""]
-    if not llvm:
+    if not a.llvm:
+        lines.append("LLVM clang builds skipped (--llvm not given); Apple Clang builds only.\n")
+    elif not llvm:
         lines.append("Homebrew LLVM not found (%s): llvm-clang builds skipped.\n" % (a.llvm or "-"))
     canon = {}
     lines += ["| Build | hashes | old vs new (raw) | vs Linux goldens (canonical) | vs plain build of the same compiler |", "|---|---|---|---|---|"]

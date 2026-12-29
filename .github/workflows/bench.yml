@@ -25,6 +25,7 @@ jobs:
   unix:
     name: bench (${{ matrix.name }})
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -39,6 +40,10 @@ jobs:
         run: |
           uname -m
           if [ -n "${{ matrix.cxx }}" ]; then echo "CXX=${{ matrix.cxx }}" >> $GITHUB_ENV
+          elif [ "${{ matrix.gcc }}" = true ] && [ "$(uname -m)" = x86_64 ]; then
+            # Homebrew Tier 3 on Intel macOS: never build GCC from source.
+            echo "Skipped Homebrew GCC on Intel macOS; running this benchmark with Apple Clang." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "CXX=$(xcrun -f clang++)" >> "$GITHUB_ENV"
           elif [ "${{ matrix.gcc }}" = true ]; then
             brew install gcc >/dev/null || true
             echo "CXX=$(ls $(brew --prefix gcc)/bin/g++-[0-9]* | sort -V | tail -1)" >> $GITHUB_ENV

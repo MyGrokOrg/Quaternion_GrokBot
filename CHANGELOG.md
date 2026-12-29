@@ -2,6 +2,11 @@
 
 Accuracy figures are worst-case errors against mpmath on random exact inputs (300 points per region unless noted), double / x87 long double.
 
+## CI: no from-source Homebrew packages on Intel macOS runners
+
+* **Change.** Homebrew dropped bottles for Intel macOS x86_64 (Tier 3 since September 2026). In [CI run 51254144133](https://github.com/MyGrokOrg/Quaternion_GrokBot/actions/runs/51254144133), `brew install llvm` built LLVM from source for about 5 hours and then failed, and 9 other macOS jobs were cancelled. The Intel macOS jobs that install Homebrew LLVM or GCC are removed; the x86_64 bit-identity jobs (`macos-15-intel` and `macos-26-intel`) now run Apple Clang only. Apple Clang coverage on both Intel runners and all Homebrew arm64 jobs remain.
+* **Other workflows and timeouts.** The benchmark workflow does not install Homebrew GCC on Intel macOS, and the manual libm check uses only preinstalled MPFR on Intel macOS, otherwise skipping the MPFR shim. All macOS jobs in `ci.yml` and the benchmark workflow's Unix matrix have a 45-minute timeout; the libm check jobs keep their existing timeouts.
+
 ## `expint_e1` crossover parabola tightened: fixes `#18` (`expint_n` near `|z| ≈ 2`)
 
 * **Root cause & fix (`include/quaternion/special_functions.hpp`).** `detail::sf::expint_e1` switched from the power series to Legendre's continued fraction at `r <= 2 || r + Re z <= 4` (`r <= 2` was redundant with `r + Re z <= 4`). Just inside that parabola, the power series suffers `exp(r + Re z) ≈ 55×` cancellation, exceeding the 64 ε fuzz bound in two nightly runs (`n = 250`): Nightly #78 (run `48407872505`, 2026-12-09, `clang-19-haswell`, seed `2079703029`, `double` at `z = 1.9829040718485402 + 0.3222702703707994i`, **86 ε**) and Nightly #70 (run `46495619090`, 2026-11-30, `gcc-14-haswell`, seed `2368611245`, `long double` at `z = 1.6575670102451647 + 1.3929178450219613i`, **76.8 ε**). Tightened the crossover to `r + z.real() <= T(2.5)`, capping series cancellation at `exp(2.5) ≈ 12.2` while keeping `|z| <= 1.25` and the negative real axis in the power series.
